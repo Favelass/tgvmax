@@ -5,6 +5,7 @@ Déployé sur GitHub Pages par .github/workflows/pages.yml."""
 import csv, glob, json, os
 import datetime as dt
 import alert
+import routes
 from html import escape
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -54,6 +55,19 @@ def recommend_placement(leg):
             **PLACEMENT.get(train, GENERIC_PLACEMENT)}
 
 
+def metz_paris_journeys(rows):
+    directions = (
+        ("metz-paris", "Metz → Paris", routes.METZ_MATCH, "intramuros"),
+        ("paris-metz", "Paris → Metz", "intramuros", routes.METZ_MATCH),
+    )
+    for direction, label, origin, destination in directions:
+        for date, legs in alert.seg(rows, origin, destination).items():
+            by_train = {leg["train_no"]: leg for leg in legs}
+            for leg in by_train.values():
+                yield {"sens": direction, "route": label, "date": date,
+                       "kind": "direct", "l1": leg}
+
+
 def main():
     files = sorted(glob.glob(os.path.join(HERE, "data", "*T*Z.csv")))
     if not files:
@@ -62,6 +76,7 @@ def main():
     capture = rows[0]["capture_dt"] if rows else "?"
     allv = list(alert.build_journeys(rows).values())
     allv = alert.dedup(allv, allv)          # retire les combos dominés
+    allv.extend(metz_paris_journeys(rows))
     allv.sort(key=alert.order)
 
     data = []
@@ -118,7 +133,11 @@ button{cursor:pointer}.toggles{display:flex;flex-wrap:wrap;gap:10px 20px;margin-
 .toggles label{display:flex;align-items:center;gap:6px;min-height:28px;font-size:.875rem}
 input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px;margin:0}
 .results{color:var(--muted);font-size:.875rem;margin:14px 0}
-.day{margin:23px 0 8px;font-size:1.1rem;text-transform:capitalize}
+.day{margin:0 0 10px;border:1px solid var(--line);border-radius:13px;background:var(--paper)}
+.day>summary{cursor:pointer;padding:12px 14px;font-weight:700;line-height:1.6}
+.day>summary span:first-child{text-transform:capitalize}
+.day-count{float:right;color:var(--muted);font-size:.875rem;font-weight:500}
+.day-trips{padding:0 8px}.day-trips .j{margin-bottom:8px}
 .j{background:var(--paper);border:1px solid var(--line);border-radius:13px;margin:0 0 9px;padding:13px 15px}
 .jhead{display:grid;grid-template-columns:minmax(155px,auto) 1fr auto;gap:12px;align-items:start}
 .hours{font-size:1.27rem;font-weight:750;letter-spacing:-.04em;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -145,9 +164,10 @@ small.note{display:block;color:var(--muted);margin:18px 0 0}
 <label>Trajet<select id="route">
 <option value="">Tous les trajets</option><option value="metz-lyon">Metz ↔ Lyon</option>
 <option value="aller">Metz → Lyon</option><option value="retour">Lyon → Metz</option>
+<option value="metz-paris">Metz → Paris</option><option value="paris-metz">Paris → Metz</option>
 <option value="other">Liaisons secondaires</option>
 </select></label>
-<label>Date<input type="date" id="date"></label>
+<label>Date<select id="date"><option value="">Toutes les dates</option></select></label>
 <label>Trier par<select id="sort"><option value="departure">Heure de départ</option><option value="duration">Durée sur la journée</option></select></label>
 <button type="reset">Réinitialiser</button>
 </div>
@@ -219,12 +239,12 @@ function placementDetails(segments){
 
 function matchingJourneys(){
  const direction=byId("route").value;
- const date=byId("date").value;
  const matches=DATA.filter(j=>{
   const mainRoute=j.sens==="aller"||j.sens==="retour";
+  const parisRoute=j.sens==="metz-paris"||j.sens==="paris-metz";
   const routeMatches=!direction||(direction==="metz-lyon"&&mainRoute)
-   ||(direction==="other"&&!mainRoute)||direction===j.sens;
-  return routeMatches&&(!date||j.date===date)
+   ||(direction==="other"&&!mainRoute&&!parisRoute)||direction===j.sens;
+  return routeMatches
    &&(!byId("direct").checked||j.kind==="direct")
    &&(!byId("soon").checked||j.lastminute)
    &&(!byId("fast").checked||j.pastille==="💎")
@@ -250,22 +270,46 @@ function journeyCard(j){
  return card;
 }
 function render(){
- const journeys=matchingJourneys();
- byId("count").textContent=journeys.length+" trajet"+(journeys.length===1?"":"s")
-  +(journeys.length===DATA.length?"":" sur "+DATA.length);
+ const matches=matchingJourneys();
+ const dateSelect=byId("date");
+ const requestedDate=dateSelect.value;
+ const byDate=new Map();
+ for(const trip of matches){
+  if(!byDate.has(trip.date)) byDate.set(trip.date,[]);
+  byDate.get(trip.date).push(trip);
+ }
+ const dateLabel=date=>dayFormatter.format(new Date(date+"T00:00:00Z"));
+ const options=document.createDocumentFragment();
+ options.append(textElement("option","","Toutes les dates"));
+ options.firstChild.value="";
+ for(const [date,trips] of byDate){
+  const option=textElement("option","",dateLabel(date)+" · "+trips.length);
+  option.value=date;
+  options.append(option);
+ }
+ dateSelect.replaceChildren(options);
+ const selectedDate=byDate.has(requestedDate)?requestedDate:"";
+ dateSelect.value=selectedDate;
+ const total=selectedDate?byDate.get(selectedDate).length:matches.length;
+ byId("count").textContent=total+" trajet"+(total===1?"":"s")
+  +(total===DATA.length?"":" sur "+DATA.length);
  const content=document.createDocumentFragment();
- if(!journeys.length){
+ if(!total){
   content.append(textElement("p","empty",DATA.length
    ?"Aucun trajet avec ces filtres. Modifie la recherche ou réinitialise les filtres."
    :"Aucune disponibilité dans la dernière capture."));
  }
- let day;
- for(const j of journeys){
-  if(j.date!==day){
-   day=j.date;
-   content.append(textElement("h2","day",dayFormatter.format(new Date(day+"T00:00:00Z"))));
-  }
-  content.append(journeyCard(j));
+ for(const [date,trips] of byDate){
+  if(selectedDate&&date!==selectedDate) continue;
+  const panel=textElement("details","day","");
+  panel.open=Boolean(selectedDate)||date===byDate.keys().next().value;
+  const summary=textElement("summary","","");
+  const count=trips.length+" trajet"+(trips.length===1?"":"s");
+  summary.append(textElement("span","",dateLabel(date)),textElement("span","day-count",count));
+  const cards=textElement("div","day-trips","");
+  for(const trip of trips) cards.append(journeyCard(trip));
+  panel.append(summary,cards);
+  content.append(panel);
  }
  list.replaceChildren(content);
 }
