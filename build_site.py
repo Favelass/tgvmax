@@ -156,7 +156,7 @@ small.note{display:block;color:var(--muted);margin:18px 0 0}
 }
 </style></head>
 <body>
-<header><div class="wrap"><div class="top"><span class="brand">TGVmax</span><a href="placement.html">Plans de rame</a></div>
+<header><div class="wrap"><div class="top"><span class="brand">TGVmax</span><nav aria-label="Outils de placement"><a href="placement.html">Plans de rame</a> · <a href="releve-sieges.html">Relevé des sièges</a></nav></div>
 <h1>Disponibilités MAX</h1><p class="meta">Dernière capture <time id="capture">__CAPTURE__</time></p></div></header>
 <main class="wrap">
 <form class="controls" id="filters" aria-label="Filtrer les trajets">
