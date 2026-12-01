@@ -5,6 +5,7 @@ Déployé sur GitHub Pages par .github/workflows/pages.yml."""
 import csv, glob, json, os
 import datetime as dt
 import alert
+from html import escape
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SITE = os.path.join(HERE, "site")
@@ -76,6 +77,7 @@ def main():
             "dep": j["l1"]["heure_depart"],
             "arr": (j["l2"] if j["kind"] == "combo" else j["l1"])["heure_arrivee"],
             "dur": alert.hm(alert.total_min(j)),
+            "durationMinutes": alert.total_min(j),
             "placement": [recommend_placement(leg) for leg in legs],
             "lastminute": int(j["l1"]["days_to_dep"]) <= 2,
             "detail": (f"{j['l1']['heure_depart']}→{j['l1']['heure_arrivee']} ({j['l1']['train_no']}) → "
@@ -88,58 +90,96 @@ def main():
     os.makedirs(SITE, exist_ok=True)
     with open(os.path.join(SITE, "index.html"), "w", encoding="utf-8") as f:
         f.write(HTML.replace("__DATA__", json.dumps(data, ensure_ascii=False).replace("<", r"\u003c"))
-                    .replace("__CAPTURE__", capture)
-                    .replace("__N__", str(len(data))))
+                    .replace("__CAPTURE__", escape(capture)))
     print(f"site/index.html généré : {len(data)} trajets (capture {capture})")
 
 
-HTML = r"""<!doctype html><html lang="fr"><head><meta charset="utf-8">
+HTML = r"""<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>TGVmax — places du moment</title>
+<title>TGVmax · Disponibilités</title>
 <style>
-:root{--bg:#0f1216;--card:#171b21;--bd:#262c35;--tx:#e6e9ee;--mut:#8b95a3;--ac:#3b82f6}
-*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--tx)}
-header{padding:20px 16px;border-bottom:1px solid var(--bd)}
-h1{margin:0 0 4px;font-size:19px}.sub{color:var(--mut);font-size:13px}
-.filters{display:flex;flex-wrap:wrap;gap:8px;padding:14px 16px;position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--bd);z-index:2}
-.filters button{background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:20px;padding:6px 14px;cursor:pointer;font-size:13px}
-.filters button.on{background:var(--ac);border-color:var(--ac);color:#fff}
-main{padding:8px 12px 40px;max-width:760px;margin:0 auto}
-.day{margin:18px 0 6px;font-size:13px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
-.j{display:flex;gap:10px;align-items:flex-start;background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:10px 12px;margin:6px 0}
-.j .p{font-size:16px;line-height:1.4}
-.j .m{flex:1;min-width:0}
-.j .r{font-weight:600}.j .lm{color:#f59e0b;font-weight:600}
-.j .t{color:var(--mut);font-size:13px;margin-top:2px}
-.dur{white-space:nowrap;color:var(--mut);font-size:13px}
-.seat-note{color:var(--mut);font-size:13px;margin:6px 0 0}
-.seat-note a,.seat a{color:#99c5ff}
-.seat{border-top:1px solid var(--bd);margin-top:8px;padding-top:7px;font-size:13px}
-.seat summary{cursor:pointer;line-height:1.55}
-.seat summary strong{color:#c4e7d2}
-.seat-summary{overflow-wrap:anywhere}
-.seat ul{padding-left:1.4em;margin:7px 0}
-.seat li+li{margin-top:8px}
-.seat li span{display:block;color:var(--mut)}
-.seat li a{display:inline-block;margin-top:3px}
-.seat .seat-links{margin:6px 0;color:var(--mut)}
-@media(max-width:520px){header{padding:14px 12px}.j{padding:9px;gap:6px}.dur{font-size:12px}}
-.empty{color:var(--mut);text-align:center;padding:40px}
-</style></head><body>
-<header><h1>🎫 TGVmax — places du moment</h1>
-<div class="sub">__N__ trajets · capture __CAPTURE__ · l'opendata SNCF est mise à jour 1×/jour</div>
-<p class="seat-note">Conseils de placement avec un chien · la disponibilité MAX ne renseigne pas les sièges libres. <a href="placement.html">Voir les plans</a></p></header>
-<div class="filters" id="f"></div>
-<main id="list"></main>
+:root{color-scheme:light;--bg:#f4f3ee;--paper:#fff;--ink:#172e28;--muted:#52645c;--line:#dbe3da;--accent:#185d45;--tint:#edf5ee}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+a{color:var(--accent);text-underline-offset:3px}button,input,select{font:inherit}
+:focus-visible{outline:2px solid #197a5c;outline-offset:3px}
+.wrap{width:min(100% - 32px,960px);margin:auto}
+header{background:#173b31;color:#f5fbf6;padding:24px 0 32px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.brand{font-weight:750}.top a{color:inherit}.top a,.meta{font-size:.875rem}
+h1{font-size:clamp(2rem,5vw,3.3rem);letter-spacing:-.045em;line-height:1.05;margin:24px 0 8px}
+.meta{margin:0;color:#d4e5db}
+main{padding:18px 0 50px}
+.controls{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:14px}
+.fields{display:grid;grid-template-columns:1.25fr 1fr 1fr auto;align-items:end;gap:10px}
+.fields label{display:grid;gap:4px;font-size:.85rem;font-weight:650;min-width:0}
+select,input[type=date],button{min-height:44px;border:1px solid #aebfb4;border-radius:8px;background:var(--paper);color:var(--ink);padding:7px 10px;width:100%}
+button{cursor:pointer}.toggles{display:flex;flex-wrap:wrap;gap:10px 20px;margin-top:12px}
+.toggles label{display:flex;align-items:center;gap:6px;min-height:28px;font-size:.875rem}
+input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px;margin:0}
+.results{color:var(--muted);font-size:.875rem;margin:14px 0}
+.day{margin:23px 0 8px;font-size:1.1rem;text-transform:capitalize}
+.j{background:var(--paper);border:1px solid var(--line);border-radius:13px;margin:0 0 9px;padding:13px 15px}
+.jhead{display:grid;grid-template-columns:minmax(155px,auto) 1fr auto;gap:12px;align-items:start}
+.hours{font-size:1.27rem;font-weight:750;letter-spacing:-.04em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.route{margin:0;font-size:1rem}.sub,.duration{color:var(--muted);font-size:.83rem}.duration{white-space:nowrap}
+.badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px}
+.badge{background:var(--tint);border-radius:5px;color:#24513e;font-size:.75rem;padding:2px 6px}
+.badge.soon{background:#fff2d6;color:#704b10}
+.seat{background:var(--tint);border-radius:8px;padding:8px 10px;margin-top:10px;font-size:.875rem}
+.seat summary{cursor:pointer;overflow-wrap:anywhere}.seat summary strong{color:var(--accent)}
+.seat ul{padding-left:20px;margin:8px 0}.seat li+li{margin-top:8px}.seat li span{display:block;color:var(--muted)}
+.seat-links{margin:8px 0 0}.empty{padding:22px;border:1px solid var(--line);border-radius:12px;background:var(--paper)}
+small.note{display:block;color:var(--muted);margin:18px 0 0}
+@media(max-width:620px){
+ .fields{grid-template-columns:1fr 1fr}.jhead{grid-template-columns:1fr auto;gap:3px 8px}
+ .journey-info{grid-row:2;grid-column:1/-1}.j{padding:11px 12px}
+}
+</style></head>
+<body>
+<header><div class="wrap"><div class="top"><span class="brand">TGVmax</span><a href="placement.html">Plans de rame</a></div>
+<h1>Disponibilités MAX</h1><p class="meta">Dernière capture <time id="capture">__CAPTURE__</time></p></div></header>
+<main class="wrap">
+<form class="controls" id="filters" aria-label="Filtrer les trajets">
+<div class="fields">
+<label>Trajet<select id="route">
+<option value="">Tous les trajets</option><option value="metz-lyon">Metz ↔ Lyon</option>
+<option value="aller">Metz → Lyon</option><option value="retour">Lyon → Metz</option>
+<option value="other">Liaisons secondaires</option>
+</select></label>
+<label>Date<input type="date" id="date"></label>
+<label>Trier par<select id="sort"><option value="departure">Heure de départ</option><option value="duration">Durée sur la journée</option></select></label>
+<button type="reset">Réinitialiser</button>
+</div>
+<div class="toggles">
+<label><input type="checkbox" id="direct"> Direct</label>
+<label><input type="checkbox" id="soon"> Départ sous 2 jours</label>
+<label><input type="checkbox" id="fast"> Plus rapide que le direct</label>
+<label><input type="checkbox" id="seat"> Siège à cibler</label>
+</div>
+</form>
+<p class="results" id="count" role="status"></p>
+<div id="list"></div>
+<small class="note">Les conseils de placement indiquent une zone ou un siège à viser. La disponibilité du siège se vérifie pendant la réservation.</small>
+</main>
 <script>
 const DATA=__DATA__;
-const GROUPS=[["Tous",()=>1],["Metz⇄Lyon",j=>j.sens=="aller"||j.sens=="retour"],
-["💎 bat le direct",j=>j.pastille=="💎"],["⚡ <48h",j=>j.lastminute],["Secondaires",j=>j.sens!="aller"&&j.sens!="retour"],["Siège à cibler",j=>j.placement.some(p=>p.specific)]];
-let cur=0;
-const fbox=document.getElementById("f");
-GROUPS.forEach((g,i)=>{const b=document.createElement("button");b.textContent=g[0];
-b.className=i==0?"on":"";b.onclick=()=>{cur=i;[...fbox.children].forEach(c=>c.classList.remove("on"));b.classList.add("on");render()};fbox.appendChild(b)});
-
+const byId=id=>document.getElementById(id);
+const filters=byId("filters");
+const list=byId("list");
+const dayFormatter=new Intl.DateTimeFormat("fr-FR",{weekday:"long",day:"numeric",month:"long",timeZone:"UTC"});
+const parisFormatter=new Intl.DateTimeFormat("fr-FR",{dateStyle:"medium",timeStyle:"short",timeZone:"Europe/Paris"});
+const capture=byId("capture");
+if(!Number.isNaN(Date.parse(capture.textContent))){
+ capture.dateTime=new Date(capture.textContent).toISOString();
+ capture.textContent=parisFormatter.format(new Date(capture.dateTime))+" (Paris)";
+}
+function textElement(tag,className,value){
+ const node=document.createElement(tag);
+ node.className=className;
+ node.textContent=value;
+ return node;
+}
 function placementDetails(segments){
  const details=document.createElement("details");
  details.className="seat";
@@ -147,7 +187,7 @@ function placementDetails(segments){
  const target=document.createElement("strong");
  target.className="seat-summary";
  target.textContent=segments.map(p=>segments.length===1?p.target:"TGV "+p.train+" · "+p.target).join(" / ");
- summary.append("Place conseillée · ",target);
+ summary.append(target);
  details.append(summary);
  const list=document.createElement("ul");
  for(const p of segments){
@@ -176,23 +216,62 @@ function placementDetails(segments){
  details.append(list,links);
  return details;
 }
-function render(){
- const list=document.getElementById("list");list.innerHTML="";
- const items=DATA.filter(GROUPS[cur][1]);
- if(!items.length){list.innerHTML='<div class="empty">Aucun trajet.</div>';return}
- let lastDate="";
- for(const j of items){
-  if(j.date!=lastDate){lastDate=j.date;const d=document.createElement("div");
-   d.className="day";d.textContent=j.jour+" "+j.date.split("-").reverse().join("/");list.appendChild(d)}
-  const el=document.createElement("div");el.className="j";
-  el.innerHTML=`<div class="p">${j.pastille}</div><div class="m">
-   <div class="r">${j.lastminute?'<span class="lm">⚡ </span>':''}${j.route}</div>
-   <div class="t">${j.dep}→${j.arr} · ${j.detail}</div></div>
-   <div class="dur">${j.dur}</div>`;
-  el.querySelector(".m").append(placementDetails(j.placement));
-  list.appendChild(el);
- }
+
+function matchingJourneys(){
+ const direction=byId("route").value;
+ const date=byId("date").value;
+ const matches=DATA.filter(j=>{
+  const mainRoute=j.sens==="aller"||j.sens==="retour";
+  const routeMatches=!direction||(direction==="metz-lyon"&&mainRoute)
+   ||(direction==="other"&&!mainRoute)||direction===j.sens;
+  return routeMatches&&(!date||j.date===date)
+   &&(!byId("direct").checked||j.kind==="direct")
+   &&(!byId("soon").checked||j.lastminute)
+   &&(!byId("fast").checked||j.pastille==="💎")
+   &&(!byId("seat").checked||j.placement.some(p=>p.specific));
+ });
+ const byDuration=byId("sort").value==="duration";
+ return matches.sort((a,b)=>a.date.localeCompare(b.date)
+  ||(byDuration?a.durationMinutes-b.durationMinutes:0)
+  ||a.dep.localeCompare(b.dep)||a.arr.localeCompare(b.arr));
 }
+function journeyCard(j){
+ const card=textElement("article","j","");
+ const head=textElement("div","jhead","");
+ const info=textElement("div","journey-info","");
+ info.append(textElement("h3","route",j.route),textElement("div","sub",j.detail));
+ const badges=textElement("div","badges","");
+ badges.append(textElement("span","badge",j.kind==="direct"?"Direct":"Correspondance"));
+ if(j.lastminute) badges.append(textElement("span","badge soon","≤ 2 jours"));
+ if(j.pastille==="💎") badges.append(textElement("span","badge","Plus rapide que le direct"));
+ info.append(badges);
+ head.append(textElement("div","hours",j.dep+" → "+j.arr),info,textElement("div","duration",j.dur));
+ card.append(head,placementDetails(j.placement));
+ return card;
+}
+function render(){
+ const journeys=matchingJourneys();
+ byId("count").textContent=journeys.length+" trajet"+(journeys.length===1?"":"s")
+  +(journeys.length===DATA.length?"":" sur "+DATA.length);
+ const content=document.createDocumentFragment();
+ if(!journeys.length){
+  content.append(textElement("p","empty",DATA.length
+   ?"Aucun trajet avec ces filtres. Modifie la recherche ou réinitialise les filtres."
+   :"Aucune disponibilité dans la dernière capture."));
+ }
+ let day;
+ for(const j of journeys){
+  if(j.date!==day){
+   day=j.date;
+   content.append(textElement("h2","day",dayFormatter.format(new Date(day+"T00:00:00Z"))));
+  }
+  content.append(journeyCard(j));
+ }
+ list.replaceChildren(content);
+}
+filters.addEventListener("input",render);
+filters.addEventListener("submit",event=>event.preventDefault());
+filters.addEventListener("reset",()=>setTimeout(render,0));
 render();
 </script></body></html>"""
 
