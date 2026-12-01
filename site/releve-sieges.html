@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TGVmax · Relevé des sièges</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f3ee;color:#172e28;font:16px/1.5 system-ui}main{width:min(720px,100% - 32px);margin:28px auto}a{color:#185d45}form,section{background:white;border:1px solid #dbe3da;border-radius:14px;padding:16px;margin:16px 0}.fields{display:flex;flex-wrap:wrap;gap:12px}label{display:grid;gap:4px;margin-bottom:12px}textarea,input,button{font:inherit;padding:8px;border:1px solid #82978a;border-radius:7px}textarea{width:100%;min-height:110px}button{background:#185d45;color:white;cursor:pointer}li{padding:7px 0}small{display:block;color:#52645c}
+</style>
+<main>
+<a href="./">← Disponibilités MAX</a>
+<h1>Relevé des sièges</h1>
+<p>Compare les places proposées pour un même train et un même trajet. Les observations sont enregistrées dans ce navigateur.</p>
+<form id="capture">
+<div class="fields">
+<label>Date du train<input name="date" type="date" required></label>
+<label>N° de train<input name="train" inputmode="numeric" pattern="[0-9]{1,6}" required></label>
+</div>
+<label>Trajet<input name="route" placeholder="Lyon Part-Dieu → Paris Gare de Lyon" maxlength="100" required></label>
+<label>Texte de la proposition<textarea name="offer" placeholder="Seconde classe, Voiture 3, Place 338" required></textarea></label>
+<button>Relever les sièges</button>
+<p id="status" role="status"></p>
+</form>
+<section><h2>Places observées</h2><ul id="seats"></ul><small>Une proposition indique ce que le vendeur a affiché à cet instant. Elle peut expirer. Un conflit de réservation empêche de valider le billet.</small></section>
+</main>
+<script>
+const storageKey="tgvmax-seat-observations-v1";
+const form=document.querySelector("#capture");
+const status=document.querySelector("#status");
+const list=document.querySelector("#seats");
+let records=[];
+try { records=JSON.parse(localStorage.getItem(storageKey)||"[]"); } catch {}
+function readOffer(value){
+ const plain=value.replaceAll("*","");
+ const seats=Array.from(plain.matchAll(/voiture\s*(\d{1,2})\s*[,–—-]?\s*place\s*(\d{1,3})\b/gi),
+  match=>({coach:Number(match[1]),seat:match[2]}));
+ return {seats,conflict:/déjà réservé un billet|d’abord l’annuler|d'abord l'annuler/i.test(plain),
+  expires:plain.match(/valable jusqu[’']à\s*(\d{1,2}:\d{2})/i)?.[1]};
+}
+function render(){
+ list.replaceChildren();
+ for(const record of records.slice().reverse()){
+  const item=document.createElement("li");
+  item.textContent=[record.date,"TGV "+record.train,record.route,"V. "+record.coach+" · "+record.seat,
+   record.conflict?"Conflit de réservation":"Proposition affichée",
+   record.expires?"Horaire limite affiché "+record.expires:"",
+   "relevé "+new Date(record.observedAt).toLocaleString("fr-FR",{timeZone:"Europe/Paris"})].filter(Boolean).join(" · ");
+  list.append(item);
+ }
+}
+form.addEventListener("submit",event=>{
+ event.preventDefault();
+ const data=new FormData(form);
+ const offer=readOffer(data.get("offer"));
+ const route=data.get("route").trim();
+ if(!offer.seats.length||!route){
+  status.textContent="Indique le trajet et colle un texte contenant « Voiture 3, Place 338 ».";
+  return;
+ }
+ const trip={date:data.get("date"),train:data.get("train"),route,conflict:offer.conflict,
+  expires:offer.expires,observedAt:new Date().toISOString()};
+ const key=r=>JSON.stringify([r.date,r.train,r.route.toLowerCase(),r.coach,r.seat]);
+ const merged=new Map(records.map(r=>[key(r),r]));
+ for(const seat of offer.seats){
+  const record={...trip,...seat};
+  merged.delete(key(record));
+  merged.set(key(record),record);
+ }
+ records=[...merged.values()];
+ try { localStorage.setItem(storageKey,JSON.stringify(records)); }
+ catch { status.textContent="Relevé ajouté pour cette session. Le navigateur a bloqué l’enregistrement.";render();return; }
+ status.textContent=offer.conflict?"Relevé enregistré avec le conflit de réservation.":"Relevé enregistré.";
+ render();
+});
+render();
+</script></html>
