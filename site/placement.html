@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TGVmax · Placement</title>
+<style>
+:root{color-scheme:light;font:16px/1.55 system-ui,sans-serif;background:#f3f5ef;color:#172e28}
+body{margin:0}main{max-width:920px;margin:auto;padding:3rem 1.25rem}
+header{margin-bottom:2rem}h1{font-size:clamp(2rem,5vw,3.8rem);line-height:1.04;margin:.25rem 0 1rem}
+h2{font-size:1.3rem;margin:0 0 1rem}p{margin:.5rem 0 1rem}
+section{background:#fff;border:1px solid #d5ded6;border-radius:16px;padding:1.25rem;margin-bottom:1rem}
+form{display:flex;gap:.8rem;flex-wrap:wrap;align-items:end}label{display:grid;gap:.25rem;font-weight:600}
+input,button,select{font:inherit;padding:.45rem .7rem;border:1px solid #74887d;border-radius:7px;background:white;color:inherit}
+button{background:#183c30;color:#fff;cursor:pointer}a{color:#215849}small{color:#43594e}
+#result{background:#e5efe5;padding:1rem;border-radius:8px;margin-top:1rem}
+.scroll{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:.5rem .65rem;border-bottom:1px solid #d5ded6;vertical-align:top}
+th:first-child,td:first-child{white-space:nowrap}ul{padding-left:1.3rem}li{margin:.5rem 0}
+</style>
+</head>
+<body>
+<main>
+<header><small>TGVmax</small><h1>Trouver sa place</h1><p>Plans de rame et repères pour choisir sa place, y compris avec un chien.</p></header>
+<section>
+<h2>Consulter une circulation</h2>
+<form id="lookup">
+<label>Train <input id="number" inputmode="numeric" pattern="[0-9]{1,6}" value="5521" required></label>
+<label>Date du trajet <input id="date" type="date" value="2026-01-01" required></label>
+<button>Afficher</button>
+</form>
+<div id="result" aria-live="polite"></div>
+<p><small>La SNCF publie la composition, le nombre de rames et le sens de marche le jour du départ. Le placement « À côté d’un proche » prend la voiture et la place de son billet, puis attribue une place proche selon les disponibilités.</small></p>
+<a href="https://www.sncf-connect.com/outils/composition-trains">Composition SNCF Connect</a> ·
+<a href="https://www.sncf-connect.com/article/comment-trouver-la-bonne-place-dans-le-train">Placement SNCF Connect</a>
+</section>
+<section>
+<h2>Repère pour voyager avec un chien</h2>
+<p><strong>Voiture 11 · place 149</strong> — exemple de siège couloir en Club Quatre dans la petite salle sur un aménagement à un niveau. Vérifier la classe et le plan de la rame attribuée. La voiture 1 est l’équivalent de plan dans l’autre rame, à vérifier sur la circulation visée.</p>
+<p><small>Si un proche occupe le 149, sa place sert de repère de proximité. Pour viser le 149 lui-même, il faudrait relever un autre siège de référence dans le même carré et vérifier l’attribution affichée. Les voisins restent à documenter pour ce plan précis.</small></p>
+</section>
+<section>
+<h2>Exemple de circulation</h2>
+<div class="scroll"><table>
+<thead><tr><th>TGV</th><th>Date</th><th>Trajet</th><th>Voiture et place</th><th>Indice matériel</th></tr></thead>
+<tbody id="records"></tbody>
+</table></div>
+</section>
+<section>
+<h2>Plans par aménagement</h2>
+<ul id="plans"></ul>
+<p><small>Les plans peuvent partager des numéros de siège. Pour identifier une configuration, croiser voiture, classe, niveau et disposition. Les numéros de voiture et de siège identifient ensemble la place.</small></p>
+<a href="https://www.sncf-voyageurs.com/fr/presse/sncf-voyageurs-simplifie-la-numerotation-des-places-a-bord-des-tgv-inoui/">Numérotation SNCF</a>
+</section>
+</main>
+<script>
+const observations = [
+  {number:"5521",date:"2026-01-01",route:"Metz → Lyon",coach:11,seat:149,description:"Couloir · Club Quatre",evidence:"Exemple de placement. Composition de cette circulation non vérifiée."}
+];
+const plans = [
+  ["Réseau / Lacroix", "Plan historique à un niveau. Le plan du Réseau tricourant montre une petite salle de 12 sièges classée seconde en voiture 1 ou 11. Ancienne numérotation.", "https://www.seat61.com/reference/trainseatplans/tgv-reseau.pdf"],
+  ["TGV Est · un niveau", "Plan renuméroté. Le 149 figure dans la petite salle, parmi les places 140 à 151. Vérifier la classe et la disposition sur le billet de la rame concernée.", "https://www.seat61.com/reference/trainseatplans/tgv-est.pdf"],
+  ["Duplex 2N / Euroduplex", "Plan renuméroté. Vérifier le niveau avant de retenir un numéro de place.", "https://www.seat61.com/reference/trainseatplans/tgv-duplex-seat-map-2026.pdf"],
+  ["Océane / Océane Like", "Plan Océane renuméroté. Des différences ponctuelles existent entre aménagements, notamment autour des espaces bagages.", "https://www.seat61.com/reference/trainseatplans/TGV-duplex-oceane.pdf"],
+  ["TGV nouvelle génération (TGV M)", "Configurations modulaires. Plan de places à ajouter par configuration.", "https://www.sncf-voyageurs.com/fr/decouvrez-notre-entreprise/nos-directions-et-filiales/direction-du-materiel/le-tgv-nouvelle/"]
+];
+
+const formatDate = date => date.split("-").reverse().join("/");
+const placement = record => record.seat ? `V. ${record.coach} · ${record.seat}` : "—";
+
+for (const record of observations) {
+  const row = document.querySelector("#records").insertRow();
+  for (const value of [record.number, formatDate(record.date), record.route, placement(record), record.evidence ?? "Aucun détail de place pour cette circulation."]) {
+    row.insertCell().textContent = value;
+  }
+}
+for (const [name, note, url] of plans) {
+  const item = document.createElement("li");
+  const link = document.createElement("a");
+  link.textContent = name;
+  link.href = url;
+  item.append(link, ` — ${note}`);
+  document.querySelector("#plans").append(item);
+}
+
+function showCirculation() {
+  const number = document.querySelector("#number").value;
+  const date = document.querySelector("#date").value;
+  const exact = observations.find(record => record.number === number && record.date === date);
+  const related = observations.filter(record => record.number === number && record.date !== date && record.seat);
+  const result = document.querySelector("#result");
+  const title = document.createElement("strong");
+  title.textContent = `TGV ${number} · ${formatDate(date)}${exact ? ` · ${exact.route}` : ""}`;
+  result.replaceChildren(title);
+  const detail = document.createElement("div");
+  detail.textContent = exact?.seat
+    ? `${placement(exact)} · ${exact.description}. ${exact.evidence}`
+    : exact ? "Placement et composition à vérifier." : "Aucune observation pour cette circulation.";
+  result.append(detail);
+  for (const record of related) {
+    const history = document.createElement("div");
+    history.textContent = `Exemple daté · ${formatDate(record.date)} · ${placement(record)}. ${record.evidence}`;
+    result.append(history);
+  }
+  if (number === "5521") {
+    const source = document.createElement("a");
+    source.href = "https://maxrail.app/rame/509";
+    source.textContent = "Piste historique MaxRail · rame Réseau 509";
+    result.append(source);
+  }
+}
+
+document.querySelector("#lookup").addEventListener("submit", event => {
+  event.preventDefault();
+  showCirculation();
+});
+showCirculation();
+</script>
+</body>
+</html>
