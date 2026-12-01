@@ -4,6 +4,12 @@ on:
     workflows: ["collect-tgvmax"]   # régénère après chaque collecte
     types: [completed]
   workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths:
+      - build_site.py
+      - site/placement.html
+      - .github/workflows/pages.yml
 permissions:
   contents: read
   pages: write
